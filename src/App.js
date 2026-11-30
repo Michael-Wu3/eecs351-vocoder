@@ -122,6 +122,269 @@ function audioBufferToWav(buffer) {
   return new Blob([view], { type: 'audio/wav' });
 }
 
+// --- METHODS PAGE SVG PLOT 1: 24-BAND LOGARITHMIC FILTER BANK ---
+const FilterBankPlot = () => {
+  const numBands = 24;
+  const fMin = 100;
+  const fMax = 8000;
+  const Q = 6.0;
+  const maxPlotFreq = 8500;
+
+  const width = 820;
+  const height = 280;
+  const pad = { top: 34, right: 24, bottom: 44, left: 56 };
+  const plotW = width - pad.left - pad.right;
+  const plotH = height - pad.top - pad.bottom;
+
+  const bounds = Array.from({ length: numBands + 1 }, (_, i) =>
+    fMin * Math.pow(fMax / fMin, i / numBands)
+  );
+
+  const bands = Array.from({ length: numBands }, (_, i) => {
+    const f0 = Math.sqrt(bounds[i] * bounds[i + 1]);
+    const hue = Math.round(220 - (i / (numBands - 1)) * 175); // Deep blue -> teal -> gold
+    const points = [];
+    const samples = 260;
+    for (let s = 0; s <= samples; s++) {
+      const f = (s / samples) * maxPlotFreq;
+      let mag = 0;
+      if (f > 1) {
+        const term = Q * (f / f0 - f0 / f);
+        // Cascaded 2nd-order biquad bandpass (4th-order effective roll-off)
+        mag = 1 / (1 + term * term);
+      }
+      const x = pad.left + (f / maxPlotFreq) * plotW;
+      const y = pad.top + (1 - mag) * plotH;
+      points.push(`${x.toFixed(1)},${y.toFixed(1)}`);
+    }
+    return { key: i, color: `hsl(${hue}, 78%, 45%)`, d: `M ${points.join(' L ')}` };
+  });
+
+  const xTicks = [0, 1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000];
+  const yTicks = [0, 0.25, 0.5, 0.75, 1.0];
+
+  return (
+    <svg viewBox={`0 0 ${width} ${height}`} style={{ width: '100%', maxWidth: '820px', height: 'auto', backgroundColor: '#fff', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
+      <text x={width / 2} y={20} textAnchor="middle" fontSize="14" fontWeight="bold" fill="#00274C">
+        24-Band Logarithmically Spaced Filter Bank (100 Hz – 8 kHz, Q = 6.0, 4th-Order Cascaded)
+      </text>
+
+      {yTicks.map((v) => {
+        const y = pad.top + (1 - v) * plotH;
+        return (
+          <g key={v}>
+            <line x1={pad.left} y1={y} x2={width - pad.right} y2={y} stroke="#e2e8f0" strokeDasharray="3,3" />
+            <text x={pad.left - 8} y={y + 4} textAnchor="end" fontSize="11" fill="#475569">{v.toFixed(2)}</text>
+          </g>
+        );
+      })}
+
+      {xTicks.map((f) => {
+        const x = pad.left + (f / maxPlotFreq) * plotW;
+        return (
+          <g key={f}>
+            <line x1={x} y1={pad.top} x2={x} y2={height - pad.bottom} stroke="#e2e8f0" strokeDasharray="3,3" />
+            <text x={x} y={height - pad.bottom + 16} textAnchor="middle" fontSize="11" fill="#475569">
+              {f === 0 ? '0' : `${f / 1000}k`}
+            </text>
+          </g>
+        );
+      })}
+
+      <line x1={pad.left} y1={pad.top} x2={pad.left} y2={height - pad.bottom} stroke="#64748b" />
+      <line x1={pad.left} y1={height - pad.bottom} x2={width - pad.right} y2={height - pad.bottom} stroke="#64748b" />
+
+      {bands.map((b) => (
+        <path key={b.key} d={b.d} fill="none" stroke={b.color} strokeWidth="1.6" opacity="0.88" />
+      ))}
+
+      <text x={width / 2} y={height - 8} textAnchor="middle" fontSize="12" fill="#334155">Frequency (Hz)</text>
+      <text x={16} y={height / 2} textAnchor="middle" fontSize="12" fill="#334155" transform={`rotate(-90 16 ${height / 2})`}>Magnitude</text>
+    </svg>
+  );
+};
+
+// --- METHODS PAGE SVG PLOT 2: ENVELOPE EXTRACTION & POWER-LAW EXPANSION ---
+const EnvelopePlot = () => {
+  const width = 820;
+  const height = 270;
+  const pad = { top: 34, right: 24, bottom: 44, left: 56 };
+  const plotW = width - pad.left - pad.right;
+  const plotH = height - pad.top - pad.bottom;
+
+  const samples = 420;
+  const rawPts = [];
+  const envPts = [];
+  const expPts = [];
+
+  for (let i = 0; i <= samples; i++) {
+    const t = (i / samples) * 0.5; // 0 to 0.5 s
+    // Simulated multi-syllable speech envelope
+    const env =
+      0.78 * Math.exp(-Math.pow((t - 0.08) / 0.045, 2)) +
+      0.52 * Math.exp(-Math.pow((t - 0.22) / 0.05, 2)) +
+      0.34 * Math.exp(-Math.pow((t - 0.36) / 0.055, 2)) +
+      0.06;
+    const raw = env * Math.sin(2 * Math.PI * 115 * t);
+    const expanded = Math.pow(env, 1.6);
+
+    const x = pad.left + (t / 0.5) * plotW;
+    const yMap = (val) => pad.top + ((0.9 - val) / 1.8) * plotH;
+
+    rawPts.push(`${x.toFixed(1)},${yMap(raw).toFixed(1)}`);
+    envPts.push(`${x.toFixed(1)},${yMap(env).toFixed(1)}`);
+    expPts.push(`${x.toFixed(1)},${yMap(expanded).toFixed(1)}`);
+  }
+
+  const yTicks = [-0.8, -0.4, 0, 0.4, 0.8];
+  const xTicks = [0, 0.1, 0.2, 0.3, 0.4, 0.5];
+
+  return (
+    <svg viewBox={`0 0 ${width} ${height}`} style={{ width: '100%', maxWidth: '820px', height: 'auto', backgroundColor: '#fff', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
+      <text x={width / 2} y={20} textAnchor="middle" fontSize="14" fontWeight="bold" fill="#00274C">
+        Envelope Extraction (Rectification + 30 Hz LPF + x^1.6 Expansion)
+      </text>
+
+      {yTicks.map((v) => {
+        const y = pad.top + ((0.9 - v) / 1.8) * plotH;
+        return (
+          <g key={v}>
+            <line x1={pad.left} y1={y} x2={width - pad.right} y2={y} stroke={v === 0 ? '#94a3b8' : '#e2e8f0'} strokeDasharray={v === 0 ? '' : '3,3'} />
+            <text x={pad.left - 8} y={y + 4} textAnchor="end" fontSize="11" fill="#475569">{v.toFixed(1)}</text>
+          </g>
+        );
+      })}
+
+      {xTicks.map((t) => {
+        const x = pad.left + (t / 0.5) * plotW;
+        return (
+          <g key={t}>
+            <line x1={x} y1={pad.top} x2={x} y2={height - pad.bottom} stroke="#e2e8f0" strokeDasharray="3,3" />
+            <text x={x} y={height - pad.bottom + 16} textAnchor="middle" fontSize="11" fill="#475569">{t.toFixed(1)}</text>
+          </g>
+        );
+      })}
+
+      <path d={`M ${rawPts.join(' L ')}`} fill="none" stroke="#cbd5e1" strokeWidth="1" />
+      <path d={`M ${envPts.join(' L ')}`} fill="none" stroke="#00274C" strokeWidth="2.4" />
+      <path d={`M ${expPts.join(' L ')}`} fill="none" stroke="#d97706" strokeWidth="2.2" strokeDasharray="6,3" />
+
+      {/* Legend */}
+      <g transform={`translate(${width - 245}, ${pad.top + 8})`}>
+        <rect width="212" height="58" rx="4" fill="rgba(255,255,255,0.92)" stroke="#cbd5e1" />
+        <line x1="10" y1="15" x2="32" y2="15" stroke="#94a3b8" strokeWidth="2" />
+        <text x="40" y="19" fontSize="11" fill="#334155">Bandpass Speech Signal</text>
+        <line x1="10" y1="32" x2="32" y2="32" stroke="#00274C" strokeWidth="2.4" />
+        <text x="40" y="36" fontSize="11" fill="#334155">30 Hz LPF Envelope</text>
+        <line x1="10" y1="49" x2="32" y2="49" stroke="#d97706" strokeWidth="2.2" strokeDasharray="5,2" />
+        <text x="40" y="53" fontSize="11" fill="#334155">Expanded Envelope (x^1.6)</text>
+      </g>
+
+      <line x1={pad.left} y1={pad.top} x2={pad.left} y2={height - pad.bottom} stroke="#64748b" />
+      <line x1={pad.left} y1={height - pad.bottom} x2={width - pad.right} y2={height - pad.bottom} stroke="#64748b" />
+
+      <text x={width / 2} y={height - 8} textAnchor="middle" fontSize="12" fill="#334155">Time (s)</text>
+      <text x={16} y={height / 2} textAnchor="middle" fontSize="12" fill="#334155" transform={`rotate(-90 16 ${height / 2})`}>Amplitude</text>
+    </svg>
+  );
+};
+
+// --- METHODS PAGE SVG PLOT 3: LIVE LINEAR NOISE GATE & FORMANT SHIFT ---
+const LiveDspPlot = () => {
+  const w = 400;
+  const h = 230;
+  const pad = { top: 32, right: 18, bottom: 40, left: 48 };
+  const pW = w - pad.left - pad.right;
+  const pH = h - pad.top - pad.bottom;
+
+  // Panel A: Linear Noise Gate (threshold = 0.007) vs Quadratic (x^2) over x in [0, 0.06]
+  const maxX = 0.06;
+  const thresh = 0.007;
+  const linearPts = [];
+  const quadPts = [];
+  for (let i = 0; i <= 120; i++) {
+    const xVal = (i / 120) * maxX;
+    const linY = xVal <= thresh ? 0 : xVal - thresh;
+    const quadY = xVal * xVal;
+    const x = pad.left + (xVal / maxX) * pW;
+    linearPts.push(`${x.toFixed(1)},${(pad.top + (1 - linY / maxX) * pH).toFixed(1)}`);
+    quadPts.push(`${x.toFixed(1)},${(pad.top + (1 - quadY / maxX) * pH).toFixed(1)}`);
+  }
+
+  // Panel B: 20-Band Formant Shift Mapping (Analysis vs Synthesis center freq)
+  const numBands = 20;
+  const fMin = 120;
+  const fMax = 7500;
+  const centers = Array.from({ length: numBands }, (_, i) => {
+    const lo = fMin * Math.pow(fMax / fMin, i / numBands);
+    const hi = fMin * Math.pow(fMax / fMin, (i + 1) / numBands);
+    return Math.sqrt(lo * hi);
+  });
+  const maxF = 12000;
+  const mapCurve = (mult) =>
+    centers
+      .map((f, idx) => {
+        const x = pad.left + (idx / (numBands - 1)) * pW;
+        const y = pad.top + (1 - Math.min(maxF, f * mult) / maxF) * pH;
+        return `${x.toFixed(1)},${y.toFixed(1)}`;
+      })
+      .join(' L ');
+
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: '1.25rem', marginTop: '1.5rem' }}>
+      {/* Panel A: Noise Gate */}
+      <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: 'auto', backgroundColor: '#fff', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
+        <text x={w / 2} y={19} textAnchor="middle" fontSize="12.5" fontWeight="bold" fill="#00274C">
+          Live Linear Noise Gate (Threshold = 0.007)
+        </text>
+        <rect x={pad.left} y={pad.top} width={(thresh / maxX) * pW} height={pH} fill="rgba(220, 38, 38, 0.1)" />
+        <line x1={pad.left + (thresh / maxX) * pW} y1={pad.top} x2={pad.left + (thresh / maxX) * pW} y2={h - pad.bottom} stroke="#dc2626" strokeDasharray="3,3" />
+        <line x1={pad.left} y1={pad.top} x2={pad.left} y2={h - pad.bottom} stroke="#64748b" />
+        <line x1={pad.left} y1={h - pad.bottom} x2={w - pad.right} y2={h - pad.bottom} stroke="#64748b" />
+
+        <path d={`M ${linearPts.join(' L ')}`} fill="none" stroke="#00274C" strokeWidth="2.4" />
+        <path d={`M ${quadPts.join(' L ')}`} fill="none" stroke="#94a3b8" strokeWidth="2" strokeDasharray="5,3" />
+
+        <text x={pad.left + (thresh / maxX) * pW + 4} y={pad.top + 14} fontSize="10" fill="#dc2626">{'Muted < 0.007'}</text>
+        <text x={w - 135} y={pad.top + 38} fontSize="10.5" fontWeight="bold" fill="#00274C">Linear Gate (Final)</text>
+        <text x={w - 135} y={h - pad.bottom - 14} fontSize="10.5" fill="#64748b">Quadratic x² (Too quiet)</text>
+
+        <text x={w / 2} y={h - 8} textAnchor="middle" fontSize="11" fill="#334155">Input Envelope Amplitude</text>
+        <text x={14} y={h / 2} textAnchor="middle" fontSize="11" fill="#334155" transform={`rotate(-90 14 ${h / 2})`}>Gate Output</text>
+      </svg>
+
+      {/* Panel B: Formant Shift */}
+      <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: 'auto', backgroundColor: '#fff', borderRadius: '6px', border: '1px solid #e2e8f0' }}>
+        <text x={w / 2} y={19} textAnchor="middle" fontSize="12.5" fontWeight="bold" fill="#00274C">
+          20-Band Synthesis Formant Shifting
+        </text>
+        {[0, 4000, 8000, 12000].map((f) => {
+          const y = pad.top + (1 - f / maxF) * pH;
+          return (
+            <g key={f}>
+              <line x1={pad.left} y1={y} x2={w - pad.right} y2={y} stroke="#e2e8f0" strokeDasharray="3,3" />
+              <text x={pad.left - 6} y={y + 4} textAnchor="end" fontSize="10" fill="#475569">{f === 0 ? '0' : `${f / 1000}k`}</text>
+            </g>
+          );
+        })}
+        <line x1={pad.left} y1={pad.top} x2={pad.left} y2={h - pad.bottom} stroke="#64748b" />
+        <line x1={pad.left} y1={h - pad.bottom} x2={w - pad.right} y2={h - pad.bottom} stroke="#64748b" />
+
+        <path d={`M ${mapCurve(1.55)}`} fill="none" stroke="#d97706" strokeWidth="2.3" />
+        <path d={`M ${mapCurve(1.0)}`} fill="none" stroke="#00274C" strokeWidth="2.3" />
+        <path d={`M ${mapCurve(0.65)}`} fill="none" stroke="#2563eb" strokeWidth="2.3" />
+
+        <text x={pad.left + 10} y={pad.top + 16} fontSize="10.5" fontWeight="bold" fill="#d97706">Chipmunk (1.55x)</text>
+        <text x={pad.left + 10} y={pad.top + 31} fontSize="10.5" fontWeight="bold" fill="#00274C">Normal (1.00x)</text>
+        <text x={pad.left + 10} y={pad.top + 46} fontSize="10.5" fontWeight="bold" fill="#2563eb">Deep Monster (0.65x)</text>
+
+        <text x={w / 2} y={h - 8} textAnchor="middle" fontSize="11" fill="#334155">Vocoder Channel Index (Bands 1 – 20)</text>
+        <text x={14} y={h / 2} textAnchor="middle" fontSize="11" fill="#334155" transform={`rotate(-90 14 ${h / 2})`}>Center Freq (Hz)</text>
+      </svg>
+    </div>
+  );
+};
+
 const App = () => {
   const [activeTab, setActiveTab] = useState('overview');
 
@@ -609,12 +872,12 @@ const App = () => {
         lpf.type = 'lowpass';
         lpf.frequency.value = 35;
 
-        // Noise gate + quadratic expansion per band
+        // Linear noise gate per band
         const gate = audioCtx.createWaveShaper();
         gate.curve = gateCurve;
 
         const envGain = audioCtx.createGain();
-        envGain.gain.value = 30.0; // Compensates for quadratic gate attenuation
+        envGain.gain.value = 30.0;
 
         preEmphasis.connect(modFilter);
         modFilter.connect(rectifier);
@@ -728,7 +991,6 @@ const App = () => {
       </header>
 
       <main style={{ maxWidth: '1200px', margin: '2rem auto', padding: '0 2rem' }}>
-
         {/* PAGE 1: OVERVIEW */}
         {activeTab === 'overview' && (
           <section>
@@ -744,19 +1006,19 @@ const App = () => {
 
               <h3 style={{ color: umichBlue, marginTop: '2rem' }}>Project Objectives</h3>
               <p style={{ lineHeight: '1.6', fontSize: '1.1rem' }}>
-                For our EECS 351 final project, we aimed to build a comprehensive, browser-based DSP application that performs this source-filter manipulation using two distinct methods:
+                For our EECS 351 final project, we built a client-side, browser-based DSP application using React and the Web Audio API that performs source-filter speech manipulation in two modes:
               </p>
               <ul style={{ paddingLeft: '1.5rem', lineHeight: '1.6', fontSize: '1.1rem' }}>
-                <li><strong>Time-Domain Analog Emulation:</strong> A 24-channel cascaded filter bank that relies on classical bandpass filtering and time-domain amplitude modulation, designed for offline processing of pre-recorded audio files.</li>
-                <li><strong>Live Real-Time Processing:</strong> A low-latency Web Audio API streaming vocoder with real-time carrier synthesis, formant shifting, noise gating, and a scrolling spectrogram display.</li>
+                <li><strong>Offline Channel Vocoder:</strong> A 24-band cascaded IIR filter bank with carrier conditioning (sustain compression, harmonic saturation, and consonant excitation) and a custom Radix-2 FFT spectrogram synced to audio playback.</li>
+                <li><strong>Live Real-Time Vocoder:</strong> A low-latency 20-band streaming vocoder with real-time carrier synthesis, formant-shifting voice presets, linear noise gating, and a 60 FPS scrolling spectrogram.</li>
               </ul>
             </div>
 
             <div style={{ backgroundColor: 'white', padding: '2rem', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.05)' }}>
               <h3 style={{ color: umichBlue, marginTop: 0 }}>How to Use This Application</h3>
               <ul style={{ paddingLeft: '1.5rem', lineHeight: '1.6', fontSize: '1.1rem' }}>
-                <li><strong>Live Vocoder:</strong> Navigate to the Live tab. Select a carrier signal or voice effect from the dropdown, click "Start Live Input," allow microphone permissions, and speak (headphones recommended to prevent feedback).</li>
-                <li><strong>Offline Vocoder:</strong> Navigate to the Offline tab. Upload a speech file (the modulator) and an instrumental track (the carrier). The system will process the files through our 24-band IIR filter bank and generate an interactive spectrogram synced to playback.</li>
+                <li><strong>Live Vocoder:</strong> Navigate to the Live tab. Select a carrier signal or formant-shifted voice preset from the dropdown, click "Start Live Input," allow microphone permissions, and speak (headphones recommended to prevent feedback).</li>
+                <li><strong>Offline Vocoder:</strong> Navigate to the Offline tab. Upload a speech file (the modulator) and an instrumental or synth track (the carrier). Click "Process Offline Vocoder" to synthesize the vocoded track and explore the synchronized 0–8 kHz spectrogram.</li>
               </ul>
             </div>
           </section>
@@ -773,17 +1035,18 @@ const App = () => {
                 <div>
                   <strong>Concepts from class:</strong>
                   <ul style={{ marginTop: '0.5rem' }}>
-                    <li>Bandpass Filtering (FIR/IIR)</li>
-                    <li>Windowing & Frame Overlap</li>
-                    <li>Time-Domain Modulation</li>
-                    <li>Additive Synthesis and Sampling</li>
+                    <li>Bandpass & High-Pass Filtering (FIR/IIR)</li>
+                    <li>Windowing (Hann) & Frame Overlap</li>
+                    <li>Time-Domain Amplitude Modulation</li>
+                    <li>Additive Synthesis & Sampling</li>
                   </ul>
                 </div>
                 <div>
                   <strong>Concepts applied outside of class:</strong>
                   <ul style={{ marginTop: '0.5rem' }}>
-                    <li>Short-Time Fourier Transform (STFT)</li>
-                    <li>Audio Envelope Extraction (Rectification & Smoothing)</li>
+                    <li>Short-Time Fourier Transform (STFT) & Radix-2 FFT</li>
+                    <li>Envelope Extraction (Rectification & LPF Smoothing)</li>
+                    <li>Dynamic Range Compression, Noise Gating & Waveshaping</li>
                   </ul>
                 </div>
               </div>
@@ -791,35 +1054,46 @@ const App = () => {
 
             <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '2rem' }}>
               <div style={{ backgroundColor: 'white', padding: '2rem', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.05)' }}>
-                <h3 style={{ color: umichBlue, marginTop: 0, fontSize: '1.4rem' }}>Analog (Offline) Filter Bank Design</h3>
-                <p>Our offline processing emulates traditional analog circuits by utilizing parallel banks of filters.</p>
-                <h4 style={{ color: umichBlue }}>1. Pre-Processing & Pre-Emphasis</h4>
-                <p>Both audio signals are converted to mono and resampled to match. To improve the signal-to-noise ratio and clarify high-frequency speech consonants, the modulator (voice) is passed through a high-pass FIR pre-emphasis filter. In the time domain, this is represented by the difference equation:</p>
+                <h3 style={{ color: umichBlue, marginTop: 0, fontSize: '1.4rem' }}>Offline 24-Band Filter Bank Design</h3>
+                <p>Our offline vocoder emulates classic analog channel vocoders using parallel IIR filter banks rendered via the Web Audio <code>OfflineAudioContext</code>.</p>
+
+                <h4 style={{ color: umichBlue }}>1. Pre-Emphasis & Carrier Conditioning</h4>
+                <p>To boost high-frequency speech consonants before analysis, the modulator (voice) is passed through a first-order FIR pre-emphasis filter:</p>
                 <div style={{ backgroundColor: '#f8f9fa', padding: '1rem', borderRadius: '4px', fontFamily: 'monospace', textAlign: 'center', fontSize: '1.1rem', margin: '1rem 0' }}>
                   y[n] = x[n] - 0.95 * x[n-1]
                 </div>
-                <h4 style={{ color: umichBlue }}>2. Bandpass Filtering</h4>
-                <p>The signals are split into 24 distinct frequency bands using 4th-order cascaded Butterworth bandpass filters. These bands are spaced logarithmically to mimic the non-linear sensitivity of human hearing, focusing more resolution on the lower frequencies where speech energy is concentrated.</p>
+                <p>To ensure percussive or harmonically sparse carriers (such as electronic marimbas or pianos) remain intelligible, the carrier passes through a conditioning stage: aggressive sustain compression (<code>-45 dB</code> threshold, <code>20:1</code> ratio) to hold decaying tails, soft-clipping <code>tanh</code> harmonic saturation to enrich upper harmonics, and a subtle 2 kHz high-passed white noise exciter for unvoiced consonants.</p>
+
+                <h4 style={{ color: umichBlue }}>2. Logarithmic Bandpass Filter Bank</h4>
+                <p>Both signals are split into 24 logarithmically spaced frequency bands spanning 100 Hz to 8 kHz using cascaded 2nd-order biquad bandpass filters (4th-order effective roll-off, <code>Q = 6.0</code>), matching the non-linear frequency resolution of human hearing.</p>
                 <div style={{ margin: '1.5rem 0', textAlign: 'center' }}>
-                  <img src={`${process.env.PUBLIC_URL}/BandFrequencies.jpg`} alt="Logarithmically Spaced Filter Bank" style={{ maxWidth: '100%', height: 'auto', borderRadius: '4px', boxShadow: '0 2px 4px rgba(0,0,0,0.1)' }} />
+                  <FilterBankPlot />
                 </div>
-                <h4 style={{ color: umichBlue }}>3. Envelope Extraction & Modulation</h4>
-                <p>For each band, we extract the "shape" of the speech signal. The signal is first rectified (absolute value), passed through cascaded low-pass filters to capture the amplitude contour, and finally expanded quadratically to suppress background noise.</p>
-                <p>Finally, the envelope of each speech band is multiplied by the carrier signal in that exact same frequency band. All modulated bands are then summed together (additive synthesis) to produce the final vocoded track.</p>
+
+                <h4 style={{ color: umichBlue }}>3. Envelope Extraction, Modulation & Summation</h4>
+                <p>In each speech band, the amplitude envelope is extracted via full-wave rectification (<code>|x|</code>), cascaded 30 Hz low-pass smoothing filters, and a power-law expander (<code>x^1.6</code>) that suppresses background bleed without cutting off soft syllables. Each envelope drives a gain node (VCA) multiplying the matching carrier band. Odd-indexed bands are phase-inverted (<code>-1</code>) before summation to reduce adjacent-band phase cancellation, followed by master dynamics compression.</p>
                 <div style={{ margin: '1.5rem 0', textAlign: 'center' }}>
-                  <img src={`${process.env.PUBLIC_URL}/SpeechEnvelope.jpg`} alt="Speech Envelope Extraction" style={{ maxWidth: '100%', height: 'auto', borderRadius: '4px', boxShadow: '0 2px 4px rgba(0,0,0,0.1)' }} />
+                  <EnvelopePlot />
                 </div>
+
+                <h4 style={{ color: umichBlue }}>4. Synchronized Offline STFT Spectrogram</h4>
+                <p>After rendering the output WAV buffer, a custom pure-JavaScript 1024-point Radix-2 Cooley-Tukey FFT computes Hann-windowed magnitude frames across 0–8 kHz, rendering a spectrogram paired with a real-time playhead bar synced to the HTML5 audio player.</p>
               </div>
 
               <div style={{ backgroundColor: 'white', padding: '2rem', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.05)' }}>
-                <h3 style={{ color: umichBlue, marginTop: 0, fontSize: '1.4rem' }}>Digital (Live) Real-Time Design</h3>
-                <p>Our live real-time vocoder processes streaming microphone audio directly on the browser's dedicated Web Audio rendering thread, pairing a 20-band real-time filter bank with per-band noise gating and FFT-based spectrogram analysis.</p>
+                <h3 style={{ color: umichBlue, marginTop: 0, fontSize: '1.4rem' }}>Live Real-Time Vocoder Design</h3>
+                <p>Our live vocoder processes streaming microphone audio on the browser's dedicated Web Audio rendering thread, pairing a 20-band real-time filter bank (120 Hz – 7.5 kHz, <code>Q = 5.5</code>) with per-band noise gating and real-time spectrogram analysis.</p>
+
                 <h4 style={{ color: umichBlue }}>1. Real-Time Carrier Synthesis & Formant Shifting</h4>
-                <p>Broadband carrier waveforms (Sawtooth Synth, Synth Chord, Chipmunk, Deep Monster, White Noise, or Robot Drone) are synthesized natively in real time. For Chipmunk and Monster effects, the synthesis filter bank center frequencies are scaled relative to the analysis filter bank to shift vocal formants.</p>
-                <h4 style={{ color: umichBlue }}>2. Live Envelope Tracking & Noise Gating</h4>
-                <p>Incoming microphone audio is pre-emphasized, split into 20 logarithmic bands, rectified, smoothed with 35 Hz low-pass filters, and passed through a thresholded quadratic noise gate to keep the carrier silent between words.</p>
-                <h4 style={{ color: umichBlue }}>3. Real-Time STFT Visualization</h4>
-                <p>The summed vocoded output is tapped by a 1024-point Web Audio <code>AnalyserNode</code>, computing windowed FFT magnitude frames at 60 FPS to render a live scrolling spectrogram.</p>
+                <p>Six selectable carrier modes are synthesized natively in real time: Sawtooth Synth, Daft Synth Chord (A Major), Chipmunk Voice, Deep Monster, White Noise, and Robot Drone. For the Chipmunk (<code>1.55x</code>) and Deep Monster (<code>0.65x</code>) presets, the carrier bandpass center frequencies are scaled relative to the modulator analysis bands to shift vocal formants.</p>
+
+                <h4 style={{ color: umichBlue }}>2. Live Envelope Tracking & Linear Noise Gating</h4>
+                <p>Incoming microphone audio is pre-emphasized, split into 20 logarithmic bands, rectified, and smoothed with 35 Hz low-pass filters. Each envelope then passes through a linear thresholded noise gate (<code>threshold = 0.007</code>) that clamps idle room noise and mic hiss to zero while preserving natural speaking dynamics above the threshold.</p>
+
+                <LiveDspPlot />
+
+                <h4 style={{ color: umichBlue, marginTop: '1.5rem' }}>3. Real-Time STFT Visualization</h4>
+                <p>The summed, compressed output feeds a 1024-point Web Audio <code>AnalyserNode</code>, computing FFT magnitude spectra at 60 FPS to draw a scrolling 0–8 kHz spectrogram with a stationary frequency axis.</p>
               </div>
             </div>
           </section>
@@ -988,26 +1262,34 @@ const App = () => {
 
               <div style={{ backgroundColor: 'white', padding: '1.5rem', borderRadius: '8px', borderLeft: `5px solid ${umichBlue}` }}>
                 <h3 style={{ margin: '0 0 0.5rem 0', color: umichBlue }}>Michael Wu (mikewoo)</h3>
-                <p style={{ margin: 0 }}>Led the DSP filter bank implementation, algorithm latency benchmarking, and formulated the real-time buffer processing architecture.</p>
+                <p style={{ margin: 0, lineHeight: '1.5' }}>
+                  Conducted initial algorithm testing, built and deployed the React web application on GitHub Pages, and implemented the complete Web Audio API DSP pipelines, including the 24-band offline channel vocoder with carrier conditioning, the 20-band live real-time vocoder with linear noise gating and formant-shifting presets, custom Radix-2 FFT spectrograms, and synchronized audio test files.
+                </p>
               </div>
 
               <div style={{ backgroundColor: 'white', padding: '1.5rem', borderRadius: '8px', borderLeft: `5px solid ${umichMaize}` }}>
                 <h3 style={{ margin: '0 0 0.5rem 0', color: umichBlue }}>Alexander Lukas (ajlukas)</h3>
-                <p style={{ margin: 0 }}>Developed the React UI framework, integrated the dynamic spectrogram visualizations, and handled the Web Audio API stream routing.</p>
+                <p style={{ margin: 0, lineHeight: '1.5' }}>
+                  Led the project topic finalization assignment, brainstormed vocoder and signal processing algorithms, and drafted the project progress report.
+                </p>
               </div>
 
               <div style={{ backgroundColor: 'white', padding: '1.5rem', borderRadius: '8px', borderLeft: `5px solid ${umichBlue}` }}>
                 <h3 style={{ margin: '0 0 0.5rem 0', color: umichBlue }}>Daniel Abraham (abdaniel)</h3>
-                <p style={{ margin: 0 }}>Managed the offline file processing logic, envelope extraction optimizations, and drafted the DSP documentation on the Methods page.</p>
+                <p style={{ margin: 0, lineHeight: '1.5' }}>
+                  Formulated the initial project concept, created the final presentation slides, and co-drafted the project topic finalization and progress report assignments.
+                </p>
               </div>
             </div>
 
             <div style={{ backgroundColor: 'white', padding: '2rem', borderRadius: '8px', boxShadow: '0 2px 4px rgba(0,0,0,0.05)', marginTop: '2rem' }}>
               <h3 style={{ color: umichBlue, marginTop: 0 }}>References & Sources</h3>
-              <ol style={{ paddingLeft: '1.5rem', margin: 0, lineHeight: '1.6' }}>
+              <ol style={{ paddingLeft: '1.5rem', margin: 0, lineHeight: '1.8' }}>
                 <li>Smith, J.O. "Short-Time Fourier Transform." <em>Spectral Audio Signal Processing</em>, W3K Publishing.</li>
                 <li>Bell Laboratories Record. "The Vocoder." 1939. Background on transmission bandwidth preservation and SIGSALY.</li>
                 <li>MDN Web Docs. <em>Web Audio API</em>. Mozilla Foundation. <a href="https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API" target="_blank" rel="noreferrer" style={{ color: umichBlue }}>https://developer.mozilla.org/en-US/docs/Web/API/Web_Audio_API</a></li>
+                <li>Apple Inc. <em>GarageBand</em>. Used for multitrack recording and time-aligning modulator speech tracks with carrier audio files.</li>
+                <li>Previous EECS 351 Vocoder Project. University of Michigan. <a href="https://sites.google.com/umich.edu/vocoder-351/home" target="_blank" rel="noreferrer" style={{ color: umichBlue }}>https://sites.google.com/umich.edu/vocoder-351/home</a></li>
               </ol>
             </div>
           </section>
