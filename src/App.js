@@ -1270,14 +1270,14 @@ const App = () => {
               <div style={{ backgroundColor: 'white', padding: '1.5rem', borderRadius: '8px', borderLeft: `5px solid ${umichMaize}` }}>
                 <h3 style={{ margin: '0 0 0.5rem 0', color: umichBlue }}>Alexander Lukas (ajlukas)</h3>
                 <p style={{ margin: 0, lineHeight: '1.5' }}>
-                  Led the project topic finalization assignment, brainstormed vocoder and signal processing algorithms, and drafted the project progress report.
+                  Led the project topic finalization assignment to define the scope of the project, brainstormed and evaluated the DSP algorithms such as the multi band filter banks, STFT approaches, and envelope extraction, and drafted the project progress report to detail the DSP methods, system architecture, and the offline vs live processing trade offs. 
                 </p>
               </div>
 
               <div style={{ backgroundColor: 'white', padding: '1.5rem', borderRadius: '8px', borderLeft: `5px solid ${umichBlue}` }}>
                 <h3 style={{ margin: '0 0 0.5rem 0', color: umichBlue }}>Daniel Abraham (abdaniel)</h3>
                 <p style={{ margin: 0, lineHeight: '1.5' }}>
-                  Formulated the initial project concept, created the final presentation slides, and co-drafted the project topic finalization and progress report assignments.
+                  Formulated the initial project concept, analyzed prior versions of this project, helped create visualization of data for online and offline, created the final presentation slides, brainstormed future plans for project beyond web based application and co-drafted the project topic finalization and progress report assignments. 
                 </p>
               </div>
             </div>
